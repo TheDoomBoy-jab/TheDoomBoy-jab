@@ -1,96 +1,32 @@
 name: Metrics
-
 on:
-  schedule:
-    - cron: "0 0 * * *"
-  workflow_dispatch:
   push:
-    branches: [main]
-    paths:
-      - README.md
-      - .github/workflows/metrics.yml
-      - scripts/patch_metrics.py
-
-concurrency:
-  group: profile-metrics
-  cancel-in-progress: true
-
-permissions:
-  contents: write
-
+    branches: [claude/diagnose-metrics]
+permissions: {}
 jobs:
-  github-metrics:
+  probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 8
     steps:
-      - name: Check out profile
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - name: Check out pinned Metrics implementation
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: dkhokhlov/metrics
-          ref: ca58c6bb513e4a04afca0ad2e46b943b543f74cc
-          path: .metrics-action
-          persist-credentials: false
-
-      - name: Remove unused Projects achievement and its permission requirement
-        run: python3 scripts/patch_metrics.py .metrics-action
-
-      - name: Generate separate 3D contribution calendar
-        uses: ./.metrics-action
-        with:
-          token: ${{ secrets.METRICS_TOKEN }}
-          user: TheDoomBoy-jab
-          filename: profile-calendar.png
-          config_output: png
-          config_timezone: Asia/Kolkata
-          config_animations: no
-          base: ""
-          plugin_isocalendar: yes
-          plugin_isocalendar_duration: full-year
-          plugins_errors_fatal: yes
-          output_action: commit
-          committer_branch: main
-          committer_message: "chore: update contribution calendar [skip ci]"
-
-      - name: Generate profile metrics and achievements
-        uses: ./.metrics-action
-        with:
-          token: ${{ secrets.METRICS_TOKEN }}
-          user: TheDoomBoy-jab
-          filename: profile-metrics.png
-          config_output: png
-          template: classic
-          base: header, activity, community, repositories, metadata
-          config_timezone: Asia/Kolkata
-          config_animations: no
-          plugins_errors_fatal: yes
-          output_action: commit
-          committer_branch: main
-          committer_message: "chore: update profile metrics [skip ci]"
-
-          plugin_languages: yes
-          plugin_languages_analysis_timeout: 15
-          plugin_languages_categories: markup, programming
-          plugin_languages_colors: github
-          plugin_languages_limit: 8
-          plugin_languages_sections: most-used
-          plugin_languages_threshold: 0%
-
-          plugin_habits: yes
-          plugin_habits_from: 200
-          plugin_habits_days: 14
-          plugin_habits_facts: yes
-          plugin_habits_charts: yes
-
-          plugin_achievements: yes
-          plugin_achievements_secrets: no
-          plugin_achievements_threshold: C
-          plugin_achievements_display: compact
-          plugin_achievements_limit: 8
-
-          plugin_stars: yes
-          plugin_stars_limit: 4
+      - name: Probe browser in the Metrics image
+        run: |
+          uname -r; docker version --format '{{.Server.Version}}'
+          IMG=ghcr.io/lowlighter/metrics:v3.35-beta
+          docker pull -q $IMG
+          cat > probe.mjs <<'J'
+          import p from "/metrics/node_modules/puppeteer/lib/esm/puppeteer/puppeteer.js"
+          const t=Date.now(), l=(...a)=>console.log(((Date.now()-t)/1000).toFixed(1)+"s",...a)
+          l("node",process.version)
+          const b=await p.launch({headless:process.env.H==="old"?true:"new",executablePath:"google-chrome-stable",args:["--no-sandbox","--disable-extensions","--disable-setuid-sandbox","--disable-dev-shm-usage",...(process.env.X||"").split(" ").filter(Boolean)],ignoreDefaultArgs:["--disable-extensions"]})
+          l("launched",await b.version())
+          const g=await b.newPage(); l("page")
+          await g.setContent("<svg width=100 height=100><rect width=50 height=50 /></svg>",{waitUntil:["load","domcontentloaded","networkidle2"]}); l("content")
+          const s=await g.screenshot({type:"png",clip:{x:0,y:0,width:100,height:100},omitBackground:true}); l("shot",s.length)
+          await b.close(); l("closed"); process.exit(0)
+          J
+          run(){ echo "=== $1"; shift; timeout 75 docker run --rm --init -v "$PWD/probe.mjs:/probe.mjs:ro" "$@" --entrypoint node $IMG /probe.mjs 2>&1 | tail -15; echo "exit ${PIPESTATUS[0]}"; }
+          run default
+          run no-gpu -e X=--disable-gpu
+          run seccomp-unconfined --security-opt seccomp=unconfined
+          run old-headless -e H=old
+          echo "=== network"; docker run --rm --entrypoint node $IMG -e 'fetch("https://api.github.com/zen").then(r=>console.log(r.status),e=>console.log(e.cause||e))'
