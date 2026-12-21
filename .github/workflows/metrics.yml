@@ -39,10 +39,12 @@ jobs:
       - name: Remove unused Projects achievement and its permission requirement
         run: python3 scripts/patch_metrics.py .metrics-action
 
+      # The calendar only needs public data, so it uses the built-in token, which never expires.
       - name: Generate separate 3D contribution calendar
+        timeout-minutes: 5
         uses: ./.metrics-action
         with:
-          token: ${{ secrets.METRICS_TOKEN }}
+          token: ${{ github.token }}
           user: TheDoomBoy-jab
           filename: profile-calendar.png
           config_output: png
@@ -56,7 +58,20 @@ jobs:
           committer_branch: main
           committer_message: "chore: update contribution calendar [skip ci]"
 
+      # Repository, language and achievement counts need a personal token. Metrics hangs
+      # instead of failing when that token has expired, so check it first.
+      - name: Check that METRICS_TOKEN still works
+        env:
+          METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
+        run: |
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: token $METRICS_TOKEN" https://api.github.com/user)
+          if [ "$status" != 200 ]; then
+            echo "::error::GitHub answered $status for METRICS_TOKEN. Create a new classic token and update the METRICS_TOKEN repository secret."
+            exit 1
+          fi
+
       - name: Generate profile metrics and achievements
+        timeout-minutes: 5
         uses: ./.metrics-action
         with:
           token: ${{ secrets.METRICS_TOKEN }}
