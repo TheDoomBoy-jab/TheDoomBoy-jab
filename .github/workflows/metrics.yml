@@ -5,54 +5,9 @@ on:
 permissions:
   contents: write
 jobs:
-  token:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - env:
-          T: ${{ secrets.METRICS_TOKEN }}
-        run: |
-          curl -s -o /dev/null -w 'PAT status %{http_code}\n' -H "Authorization: token $T" https://api.github.com/user
-  calendar:
-    runs-on: ubuntu-latest
-    timeout-minutes: 7
-    steps:
-      - name: Check out profile
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-
-      - name: Check out pinned Metrics implementation
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: dkhokhlov/metrics
-          ref: ca58c6bb513e4a04afca0ad2e46b943b543f74cc
-          path: .metrics-action
-          persist-credentials: false
-
-      - name: Remove unused Projects achievement and its permission requirement
-        run: python3 scripts/patch_metrics.py .metrics-action
-
-      - name: Cal
-        timeout-minutes: 4
-        uses: ./.metrics-action
-        with:
-          token: ${{ github.token }}
-          user: TheDoomBoy-jab
-          filename: profile-calendar.png
-          config_output: png
-          config_timezone: Asia/Kolkata
-          config_animations: no
-          base: ""
-          plugin_isocalendar: yes
-          plugin_isocalendar_duration: full-year
-          plugins_errors_fatal: yes
-          output_action: commit
-          committer_branch: claude/diagnose-metrics
-          committer_message: "chore: update contribution calendar [skip ci]"
   metrics:
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 4
     steps:
       - name: Check out profile
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -71,11 +26,12 @@ jobs:
         run: python3 scripts/patch_metrics.py .metrics-action
 
       - name: Met
-        timeout-minutes: 4
+        timeout-minutes: 3
         uses: ./.metrics-action
         with:
           token: ${{ github.token }}
           user: TheDoomBoy-jab
+          debug: yes
           filename: profile-metrics.png
           config_output: png
           template: classic
